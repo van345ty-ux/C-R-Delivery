@@ -11,6 +11,7 @@ export interface OrderQuote {
   delivery_fee: number;
   discount_amount: number;
   total: number;
+  change_credit_used?: number;
   delivery_type: 'delivery' | 'pickup';
   payment_method: 'pix' | 'card' | 'cash';
   city_name: string | null;
@@ -27,7 +28,7 @@ export async function prepareOrderQuote(input: {
   cityName: string;
   couponId?: string;
 }, signal?: AbortSignal): Promise<OrderQuote> {
-  const request = supabase.rpc('prepare_order_quote_with_access', {
+  const request = supabase.rpc('prepare_order_quote_with_credit', {
     p_request_id: input.requestId,
     p_items: input.items.map(item => ({
       product_id: item.product.id,

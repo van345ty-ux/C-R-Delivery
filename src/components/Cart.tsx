@@ -281,11 +281,44 @@ export const Cart: React.FC<CartProps> = ({
   const isFreeDelivery = isValentineThemeActive && !isComandatuba;
   const browserDeliveryFee = (deliveryType === 'delivery' && !isFreeDelivery) ? currentFeeValue : 0;
   const browserDiscount = appliedCoupon ? (browserSubtotal * appliedCoupon.discount / 100) : 0;
-  const quotedValues = activeQuote?.payment_method === paymentMethod ? activeQuote : null;
+  const quotedValues = activeQuote?.user_id === user?.id && activeQuote?.payment_method === paymentMethod ? activeQuote : null;
   const subtotal = quotedValues ? Number(quotedValues.subtotal) : browserSubtotal;
   const deliveryFee = quotedValues ? Number(quotedValues.delivery_fee) : browserDeliveryFee;
   const discount = quotedValues ? Number(quotedValues.discount_amount) : browserDiscount;
   const total = quotedValues ? Number(quotedValues.total) : browserSubtotal + browserDeliveryFee - browserDiscount;
+  const customerId = user?.id;
+  const [registeredCredit, setRegisteredCredit] = useState<{ customerId: string; cents: number } | null>(null);
+
+  useEffect(() => {
+    if (!customerId) return;
+    const controller = new AbortController();
+    const loadCredit = async () => {
+      const { data, error } = await supabase.rpc('get_my_registered_change_credit')
+        .abortSignal(controller.signal);
+      if (controller.signal.aborted) return;
+      const cents = Number(data);
+      setRegisteredCredit(!error && Number.isSafeInteger(cents) && cents > 0
+        ? { customerId, cents }
+        : null);
+    };
+    void loadCredit();
+    return () => controller.abort();
+  }, [customerId]);
+
+  const changeCredit = registeredCredit && registeredCredit.customerId === customerId
+    ? registeredCredit.cents / 100
+    : 0;
+  const totalCents = Math.max(0, Math.round(total * 100));
+  const previewDiscountCents = quotedValues
+    ? Math.round(Number(quotedValues.change_credit_used ?? 0) * 100)
+    : quoteFlowEnabled ? Math.min(Math.round(changeCredit * 100), totalCents) : 0;
+  const payableCents = quotedValues ? totalCents : totalCents - previewDiscountCents;
+  const coveredByCredit = quoteFlowEnabled && !hasExternalPaymentInProgress &&
+    previewDiscountCents > 0 && payableCents === 0;
+  const paymentChoice = coveredByCredit ? (quotedValues?.payment_method ?? 'cash') : paymentMethod;
+  const formatReais = (cents: number) => (cents / 100).toLocaleString('pt-BR', {
+    style: 'currency', currency: 'BRL',
+  });
 
   const rememberQuote = (quote: OrderQuote) => {
     setActiveQuote(quote);
@@ -294,7 +327,12 @@ export const Cart: React.FC<CartProps> = ({
 
   const ensureQuote = async (method: 'pix' | 'card' | 'cash') => {
     if (!quoteFlowEnabled) return null;
-    if (activeQuote?.payment_method === method && Date.parse(activeQuote.expires_at) > Date.now()) return activeQuote;
+    if (activeQuote?.user_id === user?.id && activeQuote?.payment_method === method) {
+      if (Date.parse(activeQuote.expires_at) > Date.now()) return activeQuote;
+      if (hasExternalPaymentInProgress && Number(activeQuote.change_credit_used ?? 0) > 0) {
+        throw new Error('A cotação expirou. Se já pagou, fale com a loja antes de tentar novamente.');
+      }
+    }
     if (!user) throw new Error('Você precisa fazer login para continuar.');
     setIsPreparingQuote(true);
     try {
@@ -398,7 +436,20 @@ export const Cart: React.FC<CartProps> = ({
     } catch (error) {
       console.error('Erro ao confirmar a tentativa de pedido:', error);
       if (mountedRef.current && activeUserRef.current === userId) {
-        toast.error('Não conseguimos confirmar a resposta. Verifique o pedido anterior antes de fazer outro. Não repita o pagamento.');
+        const failure = error && typeof error === 'object' && 'code' in error
+          ? error as { code: unknown; message?: unknown }
+          : null;
+        if (failure && typeof failure.code === 'string' && /^[A-Z0-9]{5}$/.test(failure.code)) {
+          const message = typeof failure.message === 'string' ? failure.message : '';
+          const reason = message.includes('Quote expired')
+            ? 'A cotação expirou. Fale com a loja para recuperar este pedido.'
+            : message.includes('Crédito de troco insuficiente')
+              ? 'O saldo de troco mudou. Fale com a loja para recuperar este pedido.'
+              : 'O banco não confirmou o pedido. Informe o código à loja.';
+          toast.error(`${reason} Código: ${failure.code}. Não repita o pagamento.`);
+        } else {
+          toast.error('Não conseguimos confirmar a resposta. Verifique o pedido anterior antes de fazer outro. Não repita o pagamento.');
+        }
       }
     } finally {
       if (mountedRef.current && activeUserRef.current === userId) {
@@ -430,15 +481,15 @@ export const Cart: React.FC<CartProps> = ({
       toast.error('Por favor, informe o endereço para entrega');
       return;
     }
-    if (!paymentMethod) {
+    if (!paymentChoice) {
       toast.error('Por favor, selecione uma forma de pagamento.');
       return;
     }
-    if (paymentMethod === 'cash' && needsChange === null) {
+    if (!coveredByCredit && paymentMethod === 'cash' && needsChange === null) {
       toast.error('escolha a opção de troco');
       return;
     }
-    if (paymentMethod === 'cash' && needsChange === true && (!changeForAmount || parseFloat(changeForAmount) < total)) {
+    if (!coveredByCredit && paymentMethod === 'cash' && needsChange === true && (!changeForAmount || parseFloat(changeForAmount) < payableCents / 100)) {
       toast.error('Por favor, insira um valor para o troco que seja maior que o total do pedido.');
       return;
     }
@@ -459,15 +510,15 @@ export const Cart: React.FC<CartProps> = ({
       return;
     }
 
-    if (paymentMethod === 'pix' && isAwaitingPixPayment) {
+    if (!coveredByCredit && paymentMethod === 'pix' && isAwaitingPixPayment) {
       toast.error('Vá até o seu banco, pague o valor do pedido e volte para finalizar.');
       return;
     }
-    if (paymentMethod === 'pix' && (!pixKeyValue || !hasSeenPixInstructions)) {
+    if (!coveredByCredit && paymentMethod === 'pix' && (!pixKeyValue || !hasSeenPixInstructions)) {
       toast.error('Por favor, siga as instruções de pagamento PIX antes de finalizar.');
       return;
     }
-    if (paymentMethod === 'card') {
+    if (!coveredByCredit && paymentMethod === 'card') {
       const acknowledged = JSON.parse(localStorage.getItem('hasSeenMercadoPagoWarning') || 'false');
       if (!acknowledged) {
         setShowMercadoPagoWarning(true);
@@ -476,7 +527,16 @@ export const Cart: React.FC<CartProps> = ({
     }
     let quote: OrderQuote | null = null;
     try {
-      quote = await ensureQuote(paymentMethod);
+      quote = await ensureQuote(paymentChoice);
+      if (quote && Math.round(Number(quote.total) * 100) !== payableCents && !coveredByCredit) {
+        toast.error('O valor mudou. Confira o novo total antes de finalizar.');
+        return;
+      }
+      if (coveredByCredit && Number(quote?.total) !== 0) {
+        toast.error('O saldo mudou. Confira o novo total e escolha como pagar.');
+        setPaymentMethod('cash');
+        return;
+      }
     } catch (error) {
       console.error('Erro ao preparar cotação:', error);
       toast.error(error instanceof Error ? error.message : 'Não foi possível confirmar os valores. Nenhum pagamento foi aberto.');
@@ -495,13 +555,13 @@ export const Cart: React.FC<CartProps> = ({
       total: quote ? Number(quote.total) : total,
       delivery_fee: quote ? Number(quote.delivery_fee) : deliveryFee,
       delivery_type: deliveryType,
-      payment_method: paymentMethod,
+      payment_method: paymentChoice,
       address: deliveryType === 'delivery' ? address : null,
       status: 'Pedido recebido',
       customer_name: user.name,
       customer_phone: user.phone,
       coupon_used: appliedCoupon?.code,
-      change_for: (paymentMethod === 'cash' && needsChange && parseFloat(changeForAmount) > 0) ? parseFloat(changeForAmount) : null,
+      change_for: (!coveredByCredit && paymentMethod === 'cash' && needsChange && parseFloat(changeForAmount) > 0) ? parseFloat(changeForAmount) : null,
       sushi_egg_delivery_day: hasOvosDesSushi ? sushiEggDeliveryDay : null,
     };
     if (orderProtectionEnabled) {
@@ -579,7 +639,18 @@ export const Cart: React.FC<CartProps> = ({
     // Mantém o gesto do clique para o bloqueador de pop-ups enquanto a cotação responde.
     const paymentWindow = quoteFlowEnabled ? window.open('', '_blank') : null;
     try {
-      await ensureQuote('card');
+      const quote = await ensureQuote('card');
+      const amountToPay = Number(quote?.total ?? total);
+      if (Math.round(amountToPay * 100) !== payableCents) {
+        paymentWindow?.close();
+        toast.error('O valor mudou. Confira o novo total antes de abrir o Mercado Pago.');
+        return;
+      }
+      if (!Number.isFinite(amountToPay) || amountToPay <= 0) {
+        paymentWindow?.close();
+        toast.error('Não há um valor válido para cobrar no cartão.');
+        return;
+      }
     } catch (error) {
       paymentWindow?.close();
       console.error('Erro ao preparar cotação do cartão:', error);
@@ -600,7 +671,8 @@ export const Cart: React.FC<CartProps> = ({
     setIsMercadoPagoAcknowledged(false);
     if (hasSeenPixInstructions) return;
     try {
-      await ensureQuote('pix');
+      const quote = await ensureQuote('pix');
+      if (quote && Number(quote.total) === 0) return;
       setShowPixInstructions(true);
     } catch (error) {
       console.error('Erro ao preparar cotação do Pix:', error);
@@ -875,6 +947,13 @@ export const Cart: React.FC<CartProps> = ({
             </>
           )}
         </div>
+
+        {changeCredit > 0 && (
+          <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900" role="status">
+            <p className="font-bold">Você tem {formatReais(Math.round(changeCredit * 100))} em crédito de troco</p>
+            <p>Veja o valor a pagar no resumo do pedido.</p>
+          </div>
+        )}
 
         {/* Seleção de Dia – Ovos de Sushi (aparece apenas quando há itens desta categoria) */}
         {hasOvosDesSushi && (
@@ -1169,9 +1248,9 @@ export const Cart: React.FC<CartProps> = ({
                   aria-label="Valor para o qual precisa de troco"
                   aria-describedby="changeCalculation"
                 />
-                {parseFloat(changeForAmount) > total && (
+                {parseFloat(changeForAmount) > payableCents / 100 && (
                   <p id="changeCalculation" className="text-sm text-green-600 mt-2" role="status" aria-live="polite">
-                    Seu troco será de: <strong>R$ {(parseFloat(changeForAmount) - total).toFixed(2)}</strong>
+                    Seu troco será de: <strong>{formatReais(Math.round(parseFloat(changeForAmount) * 100) - payableCents)}</strong>
                   </p>
                 )}
               </div>
@@ -1206,12 +1285,21 @@ export const Cart: React.FC<CartProps> = ({
               <span>-R$ {discount.toFixed(2)}</span>
             </div>
           )}
+          {previewDiscountCents > 0 && (
+            <div className="flex justify-between gap-3 font-medium text-green-700 dark:text-green-400">
+              <span>Crédito de troco anterior</span>
+              <strong>− {formatReais(previewDiscountCents)}</strong>
+            </div>
+          )}
+          {coveredByCredit && <p className="text-sm font-medium text-green-700">Pedido coberto pelo saldo de troco.</p>}
           <div 
             className="flex justify-between font-bold text-lg border-t pt-2"
             style={{ borderColor: 'var(--border-primary)' }}
           >
-            <span style={{ color: 'var(--text-primary)' }}>Total:</span>
-            <span style={{ color: isWorldCupMode ? '#15803d' : 'var(--text-primary)' }}>R$ {total.toFixed(2)}</span>
+            <span style={{ color: 'var(--text-primary)' }}>Total a pagar:</span>
+            <span style={{ color: isWorldCupMode ? '#15803d' : 'var(--text-primary)' }}>
+              {formatReais(payableCents)}
+            </span>
           </div>
         </div>
 
@@ -1243,8 +1331,8 @@ export const Cart: React.FC<CartProps> = ({
             isSubmitting || 
             !user || 
             (!hasPendingOrder && (
-              !canFinishOrder || !paymentMethod ||
-              (paymentMethod === 'pix' && (!pixKeyValue || !hasSeenPixInstructions))
+              !canFinishOrder || !paymentChoice ||
+              (!coveredByCredit && paymentMethod === 'pix' && (!pixKeyValue || !hasSeenPixInstructions))
             ))
           }
           className={`w-full py-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 ${
@@ -1272,6 +1360,9 @@ export const Cart: React.FC<CartProps> = ({
             <ExternalLink className="w-12 h-12 mx-auto text-blue-600 mb-4" />
             <h3 className="text-lg font-bold text-gray-800 mb-2">Atenção ao Pagamento!</h3>
             <p className="text-gray-600 mb-4">Você será redirecionado para o pagamento no cartão via link Mercado Pago. Após o pagamento, retorne ao carrinho e finalize o pedido por favor!</p>
+            <p className="mb-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+              Informe <strong>{formatReais(payableCents)}</strong> no Mercado Pago.
+            </p>
             <button onClick={() => { void handleMercadoPagoConfirm(); }} disabled={isPreparingQuote} className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:opacity-60">{isPreparingQuote ? 'Confirmando valores...' : 'Entendi'}</button>
           </div>
         </div>
@@ -1281,7 +1372,7 @@ export const Cart: React.FC<CartProps> = ({
         <PixInstructionsModal
           pixKey={pixKeyValue}
           onClose={handlePixInstructionsClose}
-          total={total}
+          total={payableCents / 100}
         />
       )}
 

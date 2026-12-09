@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { User, Phone, Calendar, ShoppingBag, Trash2, Gift, Pencil, Check, X } from 'lucide-react';
 import { supabase } from '../../integrations/supabase/client';
 import toast from 'react-hot-toast';
@@ -15,11 +15,102 @@ interface CustomerProfile {
   total_orders?: number;
 }
 
+function CustomerChangeCredit({ customerId, onRecorded }: { customerId: string; onRecorded: () => void }) {
+  const [amount, setAmount] = useState('');
+  const [saving, setSaving] = useState(false);
+  const request = useRef<{ cents: number; id: string } | null>(null);
+  const inFlight = useRef(false);
+
+  const recordCredit = async () => {
+    if (inFlight.current) return;
+    const match = /^(\d+)(?:[,.](\d{1,2}))?$/.exec(amount.trim());
+    const cents = match ? Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0')) : 0;
+    if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 2_147_483_647) {
+      toast.error('Informe um valor válido em reais, como 8,50.');
+      return;
+    }
+
+    if (request.current?.cents !== cents) {
+      request.current = { cents, id: crypto.randomUUID() };
+    }
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('record_customer_change_credit', {
+        p_request_id: request.current.id,
+        p_customer_id: customerId,
+        p_amount_cents: cents,
+      });
+      if (error) throw error;
+      request.current = null;
+      setAmount('');
+      toast.success('Crédito de troco registrado.');
+      onRecorded();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Não foi possível registrar o crédito de troco.'));
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 border-t border-gray-200 pt-3">
+      <label className="block font-medium">
+        Crédito de troco a adicionar (R$)
+        <input
+          type="text"
+          inputMode="decimal"
+          value={amount}
+          disabled={saving}
+          onChange={event => setAmount(event.target.value)}
+          placeholder="Ex.: 8,50"
+          className="mt-1 w-full rounded border border-gray-300 px-2 py-1"
+        />
+      </label>
+      <button
+        type="button"
+        disabled={saving || !amount.trim()}
+        onClick={recordCredit}
+        className="rounded bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+      >
+        {saving ? 'Registrando…' : 'Registrar crédito'}
+      </button>
+    </div>
+  );
+}
+
 export const AdminCustomers: React.FC = () => {
   const [customers, setCustomers] = useState<CustomerProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [creditTotals, setCreditTotals] = useState<Record<string, {
+    registered_cents: number;
+    used_cents: number;
+    available_cents: number;
+  }> | null>(null);
+  const [creditLoadFailed, setCreditLoadFailed] = useState(false);
+  const loadCreditTotals = useCallback(async () => {
+    const { data, error } = await supabase.rpc('list_customer_change_credit_balances');
+    if (error) {
+      setCreditLoadFailed(true);
+      return;
+    }
+    setCreditTotals(Object.fromEntries(data.map((row: {
+      customer_id: string;
+      registered_cents: number;
+      used_cents: number;
+      available_cents: number;
+    }) =>
+      [row.customer_id, row]
+    )));
+    setCreditLoadFailed(false);
+  }, []);
+
+  useEffect(() => {
+    if (isAdmin) void loadCreditTotals();
+  }, [isAdmin, loadCreditTotals]);
   const [onlineUsersMap, setOnlineUsersMap] = useState<Map<string, string>>(new Map());
   const [todayLoginsMap, setTodayLoginsMap] = useState<Map<string, string>>(new Map());
   const [filter, setFilter] = useState<'all' | 'online' | 'today'>('all');
@@ -436,6 +527,29 @@ export const AdminCustomers: React.FC = () => {
                     <span>Total de Pedidos: <strong>{customer.total_orders || 0}</strong></span>
                   </div>
                   
+                  {isAdmin && (
+                    <p>
+                      Crédito de troco disponível: <strong>{creditLoadFailed ? 'Consulta indisponível'
+                        : creditTotals ? (Number(creditTotals[customer.id]?.available_cents ?? 0) / 100).toLocaleString('pt-BR', {
+                          style: 'currency', currency: 'BRL',
+                        }) : 'Carregando…'}</strong>
+                    </p>
+                  )}
+                  {isAdmin && !creditLoadFailed && creditTotals?.[customer.id] && (
+                    <p className="text-xs text-gray-500">
+                      {(['registered_cents', 'used_cents'] as const).map((field, index) => (
+                        <span key={field} className={index ? 'ml-3' : undefined}>
+                          {index ? 'Usado: ' : 'Registrado: '}
+                          {(Number(creditTotals[customer.id][field]) / 100).toLocaleString('pt-BR', {
+                            style: 'currency', currency: 'BRL',
+                          })}
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                  {isAdmin && isEditing && (
+                    <CustomerChangeCredit customerId={customer.id} onRecorded={loadCreditTotals} />
+                  )}
                   <div className="pt-2 mt-2 border-t text-xs text-gray-400">
                     Última atualização: {formatDate(customer.updated_at)}
                   </div>

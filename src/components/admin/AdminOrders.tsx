@@ -20,6 +20,7 @@ interface Order {
   change_for?: number | null; // Adicionado campo para o troco
   sushi_egg_delivery_day?: string | null; // Dia de entrega dos Ovos de Sushi
   coupon_used?: string | null; // Adicionado
+  change_credit_used?: number | string | null;
   delivery_fee?: number | null; // Adicionado
 }
 
@@ -367,7 +368,8 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ onUserUpdate }) => {
 
               const itemsSubtotal = order.items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
               const deliveryFeeVal = order.delivery_fee || 0;
-              const discountVal = Math.max(0, itemsSubtotal + deliveryFeeVal - order.total);
+              const changeCreditUsed = Number(order.change_credit_used ?? 0);
+              const discountVal = Math.max(0, itemsSubtotal + deliveryFeeVal - order.total - changeCreditUsed);
 
               return (
                 <React.Fragment key={order.id}>
@@ -452,8 +454,14 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ onUserUpdate }) => {
                                 <span>- R$ {discountVal.toFixed(2)}</span>
                               </div>
                             )}
+                            {changeCreditUsed > 0 && (
+                              <div className="flex justify-between gap-2 font-medium text-green-700">
+                                <span>Crédito de troco anterior:</span>
+                                <span>− {changeCreditUsed.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+                              </div>
+                            )}
                             <div className="flex justify-between font-bold text-gray-800 pt-1 border-t">
-                              <span>Total Geral:</span>
+                              <span>{changeCreditUsed > 0 ? 'Total a cobrar:' : 'Total Geral:'}</span>
                               <span>R$ {order.total.toFixed(2)}</span>
                             </div>
                           </div>
@@ -462,7 +470,8 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({ onUserUpdate }) => {
                           <h4 className="font-medium text-gray-900 mb-2">Detalhes</h4>
                           <div className="space-y-1">
                             <p className="text-sm text-gray-600">
-                              <strong>Pagamento:</strong> {order.payment_method}
+                              <strong>Pagamento:</strong> {changeCreditUsed > 0 && Number(order.total) === 0
+                                ? 'Pago com saldo de troco' : order.payment_method}
                               {order.change_for && order.change_for > order.total && (
                                 <span className="text-blue-600 font-semibold"> (Troco para R$ {order.change_for.toFixed(2)}, levar R$ {(order.change_for - order.total).toFixed(2)})</span>
                               )}
