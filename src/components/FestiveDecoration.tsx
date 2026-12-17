@@ -1,7 +1,8 @@
+import type { CSSProperties } from 'react';
 import './FestiveDecoration.css';
 import { ChristmasLights } from './FestiveDecorations';
 
-const flakes = [5, 12, 19, 26, 33, 41, 49, 57, 64, 72, 80, 87, 94];
+const flakeCount = 28;
 
 export function FestiveBanner() {
   return (
@@ -17,17 +18,18 @@ export function FestiveDecoration() {
   return (
     <div className="festive-decoration" aria-hidden="true">
       <ChristmasLights />
-      {flakes.map((left, index) => (
+      {Array.from({ length: flakeCount }, (_, index) => (
         <span
-          key={left}
+          key={index}
           className="festive-decoration__flake"
           style={{
-            left: `${left}%`,
-            animationDelay: `-${index * 1.7}s`,
-            animationDuration: `${9 + index % 5}s`,
-          }}
+            left: `${2 + (index * 37) % 95}%`,
+            animationDelay: `-${(index * 1.7) % 13}s`,
+            '--festive-snow-duration': `${9 + index % 6}s`,
+            fontSize: `${10 + (index * 5) % 11}px`,
+          } as CSSProperties}
         >
-          {index % 3 === 0 ? '✦' : '❄'}
+          ❄
         </span>
       ))}
     </div>
