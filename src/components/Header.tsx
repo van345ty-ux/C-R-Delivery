@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { MapPin, User as UserIcon, ShoppingCart, ArrowLeft, Star } from 'lucide-react';
 import { User as UserType } from '../types';
 import { ThemeToggle } from './ThemeToggle';
+import { SantaHat } from './FestiveDecoration';
 import { useTheme } from '../contexts/theme-context';
 
 interface HeaderProps {
+  festive?: boolean;
   selectedCity: string;
   user: UserType | null;
   cartItemCount: number;
@@ -16,6 +18,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  festive,
   selectedCity,
   user,
   cartItemCount,
@@ -66,13 +69,16 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
+            <div className="relative mr-1 shrink-0">
             <img 
               src={logoUrl} 
               alt="C&R Sushi Logo" 
-              className={`mr-1 rounded-full shadow-md transition-all duration-300 flex-shrink-0 ${
+              className={`rounded-full shadow-md transition-all duration-300 ${
                 isScrolled ? 'h-10 w-10' : 'h-12 w-12'
               }`}
             />
+            {festive && <SantaHat />}
+            </div>
             <div className="overflow-visible">
               <h1 
                 className={`font-bold gradient-text whitespace-nowrap transition-all duration-300 ${

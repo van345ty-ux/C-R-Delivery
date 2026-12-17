@@ -1,0 +1,102 @@
+.festive-decoration {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.festive-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.5rem, 3vw, 1.25rem);
+  padding: 0.75rem 0.5rem;
+  border-block: 2px solid #e7bc64;
+  background: linear-gradient(105deg, #123b2c, #1b5940, #123b2c);
+  color: #ffedb5;
+  text-align: center;
+  font-weight: 700;
+}
+
+.festive-santa-hat {
+  position: absolute;
+  top: 6%;
+  left: 59%;
+  width: 48%;
+  aspect-ratio: 1.45;
+  transform: translate(-50%, -88%) rotate(17deg);
+  transform-origin: 50% 90%;
+  filter: drop-shadow(0 2px 2px #36100866);
+  pointer-events: none;
+}
+
+.festive-santa-hat > span {
+  position: absolute;
+  inset: 0 10% 18%;
+  border-radius: 75% 85% 12% 12%;
+  background: linear-gradient(100deg, #f43f45, #a91421);
+  transform: skewX(-12deg);
+}
+
+.festive-santa-hat::before,
+.festive-santa-hat::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  background: #fff9ec;
+  border-radius: 999px;
+}
+
+.festive-santa-hat::before {
+  inset: auto 2% 8% 3%;
+  height: 24%;
+  border-radius: 44% 44% 29% 29% / 52% 52% 45% 45%;
+  box-shadow: 0 1px 2px #36100840;
+}
+.festive-santa-hat::after { top: 18%; right: -3%; width: 28%; aspect-ratio: 1; }
+
+.festive-decoration .animate-blink-odd { animation: festive-blink 3s ease-in-out infinite alternate; }
+.festive-decoration .animate-blink-even { animation: festive-blink 3s 1.5s ease-in-out infinite alternate; }
+.festive-hero .animate-swing {
+  --festive-swing-duration: 3.8s;
+  transform-origin: center top;
+  animation: festive-swing var(--festive-swing-duration) ease-in-out -0.8s infinite;
+}
+
+.festive-hero .animate-swing:nth-child(2) { --festive-swing-duration: 4.7s; animation-delay: -2s; }
+.festive-hero .animate-swing:nth-child(3) { --festive-swing-duration: 4.2s; animation-delay: -2.7s; }
+
+@keyframes festive-blink { from { opacity: .55; } to { opacity: 1; } }
+@keyframes festive-swing {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-decoration .animate-blink-odd,
+  .festive-decoration .animate-blink-even { animation: none; }
+
+  .festive-hero .animate-swing {
+    animation-duration: var(--festive-swing-duration) !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+.festive-decoration__flake {
+  position: absolute;
+  top: -2rem;
+  color: #fff8df;
+  text-shadow: 0 0 3px #795713;
+  font-size: clamp(12px, 2vw, 20px);
+  animation: festive-snowfall linear infinite;
+}
+
+@keyframes festive-snowfall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(1.75rem, calc(100vh + 4rem), 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-decoration__flake { display: none; }
+}

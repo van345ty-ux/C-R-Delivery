@@ -20,7 +20,10 @@ const renderBoldText = (text: string) => {
   });
 };
 
+import { ChristmasHeroDecorations } from './FestiveDecorations';
+
 interface MenuProps {
+  festive?: boolean;
   user?: User | null;
   onAddToCart: (product: Product, quantity?: number, observations?: string) => void;
   selectedCategory: string;
@@ -62,6 +65,7 @@ const categories = [
 ];
 
 export const Menu: React.FC<MenuProps> = ({
+  festive,
   user,
   onAddToCart,
   selectedCategory,
@@ -317,6 +321,7 @@ export const Menu: React.FC<MenuProps> = ({
           className="relative h-[300px] md:h-[400px] rounded-2xl overflow-hidden shadow-xl cursor-pointer hover:shadow-2xl transition-all duration-300 transform hover:scale-[1.01]"
         >
           {/* Gradient Overlay */}
+          {festive && <ChristmasHeroDecorations />}
           <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/40"></div>
           <img
             src={heroImageUrl}

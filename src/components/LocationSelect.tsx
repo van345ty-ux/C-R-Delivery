@@ -1,3 +1,4 @@
+import { FestiveBanner, SantaHat } from './FestiveDecoration';
 import React, { useState, useEffect } from 'react';
 import { MapPin, AlertTriangle } from 'lucide-react';
 import { City } from '../types'; // Corrected import path
@@ -21,12 +22,13 @@ import { useTheme } from '../contexts/theme-context';
  */
 
 interface LocationSelectProps {
+  festive?: boolean;
   cities: City[];
   onCitySelect: (cityName: string) => void;
   logoUrl: string;
 }
 
-export const LocationSelect: React.FC<LocationSelectProps> = ({ cities, onCitySelect, logoUrl }) => {
+export const LocationSelect: React.FC<LocationSelectProps> = ({ cities, onCitySelect, logoUrl, festive }) => {
   const [showAlert, setShowAlert] = useState<string | null>(null);
   const { isWorldCupMode } = useTheme();
 
@@ -132,6 +134,7 @@ export const LocationSelect: React.FC<LocationSelectProps> = ({ cities, onCitySe
           : 'linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%)'
       }}
     >
+      {festive && <div className="absolute inset-x-0 bottom-0 z-20"><FestiveBanner /></div>}
       {/* Bouncing Balls */}
       {isWorldCupMode && (
         <div className="absolute inset-0 pointer-events-none overflow-hidden z-10">
@@ -187,6 +190,7 @@ export const LocationSelect: React.FC<LocationSelectProps> = ({ cities, onCitySe
                 display: 'block'
               }}
             />
+            {festive && <SantaHat />}
           </div>
           <h1 
             className="text-5xl font-bold mb-3"

@@ -1,3 +1,4 @@
+import { FestiveBanner } from './FestiveDecoration';
 import React, { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { useTheme } from '../contexts/theme-context';
 import { Header } from './Header';
@@ -15,6 +16,7 @@ import { WorldCupPreOrderPopup } from './WorldCupPreOrderPopup';
 const Cart = lazy(() => import('./Cart').then(m => ({ default: m.Cart })));
 
 interface HomePageProps {
+  festive?: boolean;
   selectedCity: string;
   user: User | null;
   cart: CartItem[];
@@ -103,6 +105,7 @@ const getLocalDateString = (date: Date): string => {
 };
 
 export const HomePage: React.FC<HomePageProps> = ({
+  festive,
   selectedCity,
   user,
   cart,
@@ -385,6 +388,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       )}
       <Header
+        festive={festive}
         selectedCity={selectedCity}
         user={user}
         cartItemCount={cart.reduce((sum, item) => sum + item.quantity, 0)}
@@ -396,7 +400,9 @@ export const HomePage: React.FC<HomePageProps> = ({
       />
 
       <main className="flex-grow"> {/* Adicionado flex-grow */}
+        {festive && <FestiveBanner />}
         <Menu
+          festive={festive}
           user={user}
           onAddToCart={handleAddToCart}
           selectedCategory={menuFilter}

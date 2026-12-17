@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { LocationSelect } from './components/LocationSelect';
+import { FestiveDecoration } from './components/FestiveDecoration';
 import { HomePage } from './components/HomePage';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { supabase } from './integrations/supabase/client';
@@ -887,7 +888,8 @@ function App() {
 
   const renderContent = () => {
     if (currentView === 'location') {
-      return <LocationSelect cities={cities} onCitySelect={handleCitySelect} logoUrl={logoUrl} />;
+      return <LocationSelect cities={cities} onCitySelect={handleCitySelect} logoUrl={logoUrl}
+        festive={appSettings.is_festive_mode_enabled === 'true'} />;
     }
     if (currentView === 'admin') {
       // Only render AdminPanel if user is an admin, otherwise redirect to home
@@ -908,6 +910,7 @@ function App() {
     }
     return (
       <HomePage
+        festive={appSettings.is_festive_mode_enabled === 'true'}
         key={user?.id || 'guest'} // Adicionando key para forçar remontagem no login/logout
         selectedCity={selectedCity}
         user={user}
@@ -990,6 +993,8 @@ function App() {
           </Suspense>
         )}
         <CookieBanner />
+        {appSettings.is_festive_mode_enabled === 'true' &&
+          (currentView === 'location' || currentView === 'home') && <FestiveDecoration />}
         {/* Overlay do Tema Dia dos Namorados — Apenas no cardápio e quando ativado por clique */}
         {isValentineThemeActive && currentView === 'home' && valentineTriggerKey > 0 && (
           <Suspense fallback={null}>
